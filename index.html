@@ -848,7 +848,7 @@ function syncNow(manual){
   return sbLoad().then(function(row){
     if(!row||!row.data){syncWarning('');scheduleSyncRetry();return false;}
     var remoteTs=new Date(row.updated_at||0).getTime(),localTs=new Date(S.saved_at||0).getTime();
-    if(row.data.saved_at===S.saved_at){setSBRevision(row.updated_at);try{localStorage.removeItem(KEY+'_pending');}catch(e){}OFFLINE_Q=null;idbClearPending();SB_CONFLICT=false;clearSyncWarning();SYNC_RETRY_MS=5000;if(manual)showToast('Everything is up to date ✅');return true;}
+    if(row.data.saved_at===S.saved_at){if(!samePayload(mkPayload(),row.data)){LAST_SNAP_TS=0;takeSnap('pre-sync');try{localStorage.removeItem(KEY+'_pending');}catch(e){}OFFLINE_Q=null;idbClearPending();SB_CONFLICT=false;setSBRevision(row.updated_at);applyRemote(row,true);SYNC_RETRY_MS=5000;if(manual)showToast('Latest shared data loaded ✅');return true;}setSBRevision(row.updated_at);try{localStorage.removeItem(KEY+'_pending');}catch(e){}OFFLINE_Q=null;idbClearPending();SB_CONFLICT=false;clearSyncWarning();SYNC_RETRY_MS=5000;if(manual)showToast('Everything is up to date ✅');return true;}
     if(pending||remoteTs<localTs){
       if(SB_REV&&row.updated_at===SB_REV){SB_CONFLICT=false;OFFLINE_Q=mkPayload();try{localStorage.setItem(KEY+'_pending',S.saved_at||'pending');}catch(e){}return retryOfflineSync(row).then(function(ok){if(ok)SYNC_RETRY_MS=5000;else if(!SB_CONFLICT)scheduleSyncRetry();if(manual&&ok)showToast('Changes synced ✅');return ok;});}
       return mergeAndSavePayload(row,manual);
@@ -876,6 +876,8 @@ function mkPayload(){
   stripPhotos(S);
   return{catalog_version:CATALOG_VERSION,saved_at:S.saved_at,user:S.user,threshold:S.threshold,sar:{customers:S.sar.customers,items:S.sar.items,warehouse:S.sar.warehouse,deletedCustomers:S.sar.deletedCustomers||[],deletedItems:S.sar.deletedItems||[]},pin:{customers:S.pin.customers,items:S.pin.items,warehouse:S.pin.warehouse,deletedCustomers:S.pin.deletedCustomers||[],deletedItems:S.pin.deletedItems||[]}};
 }
+function stablePayloadValue(value){if(Array.isArray(value))return'['+value.map(stablePayloadValue).join(',')+']';if(value&&typeof value==='object')return'{'+Object.keys(value).sort().map(function(k){return JSON.stringify(k)+':'+stablePayloadValue(value[k]);}).join(',')+'}';return JSON.stringify(value);}
+function samePayload(a,b){return stablePayloadValue(a)===stablePayloadValue(b);}
 function syncTime(v){var n=Date.parse(v||'');return isFinite(n)?n:0;}
 function syncVersion(record,parent,payloadTime){return syncTime(record&&(record.updatedAt||record.updated||record.updated_at||record.completedAt))||syncTime(parent&&parent.updated)||payloadTime||0;}
 function mergePayloads(local,remote){
@@ -1071,7 +1073,7 @@ function retryOfflineSync(loadedRow){
   SB_RETRYING=true;
   return (loadedRow?Promise.resolve(loadedRow):sbLoad()).then(function(row){
     if(!row||!row.data){syncWarning('Could not reach cloud data to retry.');return false;}
-  if(row.data.saved_at===S.saved_at){setSBRevision(row.updated_at);try{localStorage.removeItem(KEY+'_pending');}catch(e){}OFFLINE_Q=null;idbClearPending();clearSyncedState();showToast('All changes synced ✅');return true;}
+  if(row.data.saved_at===S.saved_at){if(!samePayload(mkPayload(),row.data)){LAST_SNAP_TS=0;takeSnap('pre-sync');try{localStorage.removeItem(KEY+'_pending');}catch(e){}OFFLINE_Q=null;idbClearPending();SB_CONFLICT=false;setSBRevision(row.updated_at);applyRemote(row,true);showToast('Latest shared data loaded ✅');return true;}setSBRevision(row.updated_at);try{localStorage.removeItem(KEY+'_pending');}catch(e){}OFFLINE_Q=null;idbClearPending();clearSyncedState();showToast('All changes synced ✅');return true;}
     if(!SB_REV||row.updated_at!==SB_REV)return mergeAndSavePayload(row,false);
     var payload=mkPayload();
     return sbSave(payload).then(function(ok){
@@ -1093,7 +1095,7 @@ function applyRemote(row,silent){
   var catalogChanged=normalizeCollection(d);
   var remoteTs=new Date(row.updated_at||0).getTime();
   var localTs=new Date(S.saved_at||0).getTime();
-  if(d.saved_at===S.saved_at){setSBRevision(row.updated_at);if(catalogChanged)persist();else clearSyncedState();return;}
+  if(d.saved_at===S.saved_at&&samePayload(mkPayload(),d)){setSBRevision(row.updated_at);if(catalogChanged)persist();else clearSyncedState();return;}
   if(remoteTs<localTs){
     OFFLINE_Q=mkPayload();try{localStorage.setItem(KEY+'_pending',S.saved_at||'pending');}catch(e){}
     if(SB_REV&&row.updated_at===SB_REV)retryOfflineSync(row);else mergeAndSavePayload(row,false);
