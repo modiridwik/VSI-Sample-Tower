@@ -877,7 +877,7 @@ function mkPayload(){
   return{catalog_version:CATALOG_VERSION,saved_at:S.saved_at,user:S.user,threshold:S.threshold,sar:{customers:S.sar.customers,items:S.sar.items,warehouse:S.sar.warehouse,deletedCustomers:S.sar.deletedCustomers||[],deletedItems:S.sar.deletedItems||[]},pin:{customers:S.pin.customers,items:S.pin.items,warehouse:S.pin.warehouse,deletedCustomers:S.pin.deletedCustomers||[],deletedItems:S.pin.deletedItems||[]}};
 }
 function stablePayloadValue(value){if(Array.isArray(value))return'['+value.map(stablePayloadValue).join(',')+']';if(value&&typeof value==='object')return'{'+Object.keys(value).sort().map(function(k){return JSON.stringify(k)+':'+stablePayloadValue(value[k]);}).join(',')+'}';return JSON.stringify(value);}
-function samePayload(a,b){return stablePayloadValue(a)===stablePayloadValue(b);}
+function samePayload(a,b){if(!a||!b)return false;var aa=Object.assign({},a),bb=Object.assign({},b);delete aa.user;delete bb.user;delete aa.saved_at;delete bb.saved_at;return stablePayloadValue(aa)===stablePayloadValue(bb);}
 function syncTime(v){var n=Date.parse(v||'');return isFinite(n)?n:0;}
 function syncVersion(record,parent,payloadTime){return syncTime(record&&(record.updatedAt||record.updated||record.updated_at||record.completedAt))||syncTime(parent&&parent.updated)||payloadTime||0;}
 function mergePayloads(local,remote){
